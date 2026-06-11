@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Alert Timer</title>
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: #1a1a1a;
+            color: #ffffff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        .timer-container {
+            text-align: center;
+            background: #252525;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.6);
+            width: 340px;
+        }
+
+        .alert-banner {
+            height: 30px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #ffcc00;
+            margin-bottom: 10px;
+        }
+
+        .display {
+            font-size: 4.5rem;
+            font-weight: bold;
+            font-family: monospace;
+            margin-bottom: 20px;
+            color: #00ffcc;
+            text-shadow: 0 0 15px rgba(0, 255, 204, 0.4);
+        }
+
+        .inputs {
+            margin-bottom: 25px;
+        }
+
+        .inputs input {
+            width: 65px;
+            padding: 8px;
+            font-size: 1.3rem;
+            text-align: center;
+            border: none;
+            border-radius: 8px;
+            background: #383838;
+            color: white;
+        }
+
+        .inputs label {
+            margin-right: 12px;
+            font-size: 1rem;
+            color: #bbb;
+        }
+
+        .controls button {
+            padding: 12px 24px;
+            font-size: 1rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 5px;
+            transition: background 0.2s;
+        }
+
+        .btn-start { background-color: #28a745; color: white; }
+        .btn-start:hover { background-color: #218838; }
+
+        .btn-stop { background-color: #dc3545; color: white; }
+        .btn-stop:hover { background-color: #c82333; }
+
+        .btn-reset { background-color: #6c757d; color: white; }
+        .btn-reset:hover { background-color: #5a6268; }
+
+        button:disabled {
+            background-color: #383838 !important;
+            color: #666;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+
+<div class="timer-container">
+    <div class="alert-banner" id="alert-banner"></div>
+
+    <div class="inputs" id="input-area">
+        <input type="number" id="min" value="0" min="0" max="99"> <label for="min">分</label>
+        <input type="number" id="sec" value="30" min="0" max="59"> <label for="sec">秒</label>
+    </div>
+
+    <div class="display" id="time-display">00:30</div>
+
+    <div class="controls">
+        <button class="btn-start" id="start-btn">スタート</button>
+        <button class="btn-stop" id="stop-btn" disabled>ストップ</button>
+        <button class="btn-reset" id="reset-btn">リセット</button>
+    </div>
+</div>
+
+<script>
+    let countdown;
+    let totalSeconds = 30;
+    let timeLeft = 30;
+    let isRunning = false;
+
+    let alertedHalf = false;
+    let alertedLow = false;
+
+    const display = document.getElementById('time-display');
+    const alertBanner = document.getElementById('alert-banner');
+    const minInput = document.getElementById('min');
+    const secInput = document.getElementById('sec');
+    const startBtn = document.getElementById('start-btn');
+    const stopBtn = document.getElementById('stop-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const inputArea = document.getElementById('input-area');
+
+    // 🔊 音声読み上げ関数 (Web Speech API)
+    function speak(text) {
+        // すでに喋っている音声があれば強制停止
+        window.speechSynthesis.cancel();
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'ja-JP'; // 日本語を設定
+        utterance.rate = 1.2;     // 少し早口にしてテンポを良くする
+        utterance.pitch = 1.0;    // 声の高さ
+
+        window.speechSynthesis.speak(utterance);
+    }
+
+    function updateDisplay(seconds) {
+        const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+        const s = (seconds % 60).toString().padStart(2, '0');
+        display.textContent = `${m}:${s}`;
+    }
+
+    function showAlert(text, color) {
+        alertBanner.textContent = text;
+        alertBanner.style.color = color;
+    }
+
+    function startTimer() {
+        if (isRunning) return;
+
+        if (!countdown) {
+            const minutes = parseInt(minInput.value) || 0;
+            const seconds = parseInt(secInput.value) || 0;
+            timeLeft = (minutes * 60) + seconds;
+            totalSeconds = timeLeft;
+
+            if (timeLeft <= 0) return;
+        }
+
+        isRunning = true;
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+        inputArea.style.visibility = 'hidden';
+
+        updateDisplay(timeLeft);
+
+        countdown = setInterval(() => {
+            timeLeft--;
+            updateDisplay(timeLeft);
+
+            const halfTime = Math.floor(totalSeconds / 2);
+
+            // 1. 残り半分
+            if (totalSeconds > 2 && timeLeft === halfTime && !alertedHalf) {
+                showAlert('🕒 残り半分です', '#ffcc00');
+                speak('残り半分です');
+                alertedHalf = true;
+            }
+
+            // 2. 残り10秒
+            if (totalSeconds > 10 && timeLeft === 10 && !alertedLow) {
+                showAlert('⚠️ 残り10秒です', '#ff3333');
+                display.style.color = '#ff3333';
+                display.style.textShadow = '0 0 15px rgba(255, 51, 51, 0.4)';
+                speak('残り10秒です');
+                alertedLow = true;
+            }
+
+            // 3. 終了
+            if (timeLeft <= 0) {
+                clearInterval(countdown);
+                countdown = null;
+                isRunning = false;
+                startBtn.disabled = false;
+                stopBtn.disabled = true;
+                inputArea.style.visibility = 'visible';
+                
+                showAlert('🎉 終了！', '#00ffcc');
+                speak('時間になりました');
+                
+                // 音声の邪魔をしないようにアラートを少し遅らせる
+                setTimeout(() => {
+                    alert('時間になりました！');
+                }, 500);
+            }
+        }, 1000);
+    }
+
+    function stopTimer() {
+        clearInterval(countdown);
+        isRunning = false;
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        window.speechSynthesis.cancel(); // 停止時にお喋りも止める
+    }
+
+    function resetTimer() {
+        clearInterval(countdown);
+        countdown = null;
+        isRunning = false;
+        alertedHalf = false;
+        alertedLow = false;
+        
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        inputArea.style.visibility = 'visible';
+        alertBanner.textContent = '';
+        window.speechSynthesis.cancel();
+        
+        display.style.color = '#00ffcc';
+        display.style.textShadow = '0 0 15px rgba(0, 255, 204, 0.4)';
+
+        const minutes = parseInt(minInput.value) || 0;
+        const seconds = parseInt(secInput.value) || 0;
+        updateDisplay((minutes * 60) + seconds);
+    }
+
+    startBtn.addEventListener('click', startTimer);
+    stopBtn.addEventListener('click', stopTimer);
+    resetBtn.addEventListener('click', resetTimer);
+
+    function syncDisplay() {
+        if (!isRunning && !countdown) {
+            const minutes = parseInt(minInput.value) || 0;
+            const seconds = parseInt(secInput.value) || 0;
+            updateDisplay((minutes * 60) + seconds);
+        }
+    }
+    minInput.addEventListener('input', syncDisplay);
+    secInput.addEventListener('input', syncDisplay);
+</script>
+
+</body>
+</html>
